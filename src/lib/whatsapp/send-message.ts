@@ -46,6 +46,7 @@ import {
   templateContentText,
 } from '@/lib/whatsapp/template-body';
 import { resolveProvider } from '@/lib/whatsapp/providers/resolve';
+import { loadChannelConfig } from '@/lib/whatsapp/channels';
 
 export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
 export const VALID_MESSAGE_TYPES = [
@@ -253,12 +254,12 @@ export async function sendMessageToConversation(
   const hasValidPhone = resolvedTarget.isPhone;
   const sanitizedPhone = hasValidPhone ? sendTarget : '';
 
-  // WhatsApp config, account-scoped.
-  const { data: config, error: configError } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', accountId)
-    .single();
+  // Canal da conversa (multinúmero, migração 051); sem canal, o padrão.
+  const { data: config, error: configError } = await loadChannelConfig(
+    db,
+    accountId,
+    conversation.channel_id ?? null
+  );
 
   if (configError || !config) {
     throw new SendMessageError(

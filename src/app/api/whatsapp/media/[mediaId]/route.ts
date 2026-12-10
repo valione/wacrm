@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { loadMetaChannelConfig } from '@/lib/whatsapp/channels'
 
 export async function GET(
   request: Request,
@@ -49,11 +50,8 @@ export async function GET(
     }
 
     // Fetch and decrypt WhatsApp config
-    const { data: config, error: configError } = await supabase
-      .from('whatsapp_config')
-      .select('*')
-      .eq('account_id', accountId)
-      .single()
+    // Mídia por id é da Meta: canal da Meta da conta (multinúmero).
+    const { data: config, error: configError } = await loadMetaChannelConfig(supabase, accountId)
 
     if (configError || !config) {
       return NextResponse.json(

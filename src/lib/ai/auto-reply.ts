@@ -120,7 +120,7 @@ export async function dispatchInboundToAiReply(
     // nothing to undo on the handoff / no-text path. Strictly
     // best-effort: a failed indicator must never cost us the reply.
     if (inboundMessageId) {
-      await showTypingIndicator(db, accountId, contactId, inboundMessageId)
+      await showTypingIndicator(db, accountId, contactId, inboundMessageId, conversationId)
     }
 
     // Ground the reply in the account's knowledge base (best-effort).
@@ -227,12 +227,14 @@ async function showTypingIndicator(
   accountId: string,
   contactId: string,
   inboundMessageId: string,
+  conversationId: string,
 ): Promise<void> {
   try {
-    if (await showUazapiTyping(db, accountId, contactId)) return
+    if (await showUazapiTyping(db, accountId, contactId, conversationId)) return
     const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(
       db,
       accountId,
+      conversationId,
     )
     await sendTypingIndicator({
       phoneNumberId,

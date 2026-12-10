@@ -36,6 +36,7 @@ import {
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard'
 import { renderBroadcastText } from '@/lib/broadcasts/render'
 import type { MessageTemplate, WhatsAppConfig } from '@/types'
+import { loadChannelConfig } from '@/lib/whatsapp/channels'
 
 /** Default per-account send budget when the env var is unset. */
 const DEFAULT_RATE = 10
@@ -363,11 +364,12 @@ async function processBroadcast(
   claimLimit: number,
 ): Promise<{ processed: number; completed: boolean }> {
   // a. Config da conta.
-  const { data: config } = await admin
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', b.account_id)
-    .maybeSingle()
+  const { data: config } = await loadChannelConfig(
+    admin,
+    b.account_id,
+    // Multinúmero: canal escolhido no Disparo; sem ele, o padrão.
+    (b as { channel_id?: string | null }).channel_id ?? null,
+  )
 
   if (!config) {
     await failAllPending(admin, b.id, 'provedor desconectado')
