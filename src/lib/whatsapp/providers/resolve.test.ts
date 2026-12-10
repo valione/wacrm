@@ -27,17 +27,18 @@ describe('resolveProvider', () => {
       .toThrow(/sessão WAHA/)
   })
 
-  it('uazapi: resolve com reações suportadas e resto desligado', async () => {
+  it('uazapi: reações e botões (/send/menu) ligados, templates e janela 24h não', async () => {
     const { resolveProvider } = await import('./resolve')
     const p = resolveProvider(
       { provider: 'uazapi', phone_number_id: null, provider_session: 'wacrm_a1' },
       'instance-token',
     )
     expect(p.name).toBe('uazapi')
+    expect(typeof p.sendInteractive).toBe('function')
     expect(p.capabilities).toMatchObject({
       supportsTemplates: false,
       has24hWindow: false,
-      supportsInteractive: false,
+      supportsInteractive: true,
       supportsReactions: true,
     })
   })

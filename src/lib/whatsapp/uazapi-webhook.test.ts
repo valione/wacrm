@@ -35,6 +35,29 @@ describe('uazapi-webhook helpers', () => {
     expect(mapUazapiStatus('AlgoDesconhecido')).toBe(null)
   })
 
+  it('toque em botão/lista vira interactive com o id da opção', async () => {
+    const { normalizeUazapiMessage } = await import('./uazapi-webhook')
+    const n = normalizeUazapiMessage({
+      messageid: 'BTN1',
+      chatid: '5511999999999@s.whatsapp.net',
+      sender: '5511999999999@s.whatsapp.net',
+      fromMe: false,
+      text: 'Direito',
+      buttonOrListid: 'direito',
+      messageTimestamp: 1767998400000,
+    }, '/api/whatsapp/uazapi/media')
+    expect(n).toMatchObject({ contentType: 'interactive', contentText: 'Direito', interactiveReplyId: 'direito' })
+  })
+
+  it('mensagem comum não tem interactiveReplyId', async () => {
+    const { normalizeUazapiMessage } = await import('./uazapi-webhook')
+    const n = normalizeUazapiMessage({
+      messageid: 'T1', chatid: '55@s.whatsapp.net', sender: '55@s.whatsapp.net',
+      fromMe: false, text: 'oi', buttonOrListid: '', messageTimestamp: 1,
+    }, '/m')
+    expect(n).toMatchObject({ contentType: 'text', interactiveReplyId: null })
+  })
+
   it('normalizeUazapiMessage converte texto simples (campos reais do schema Message)', async () => {
     const { normalizeUazapiMessage } = await import('./uazapi-webhook')
     const n = normalizeUazapiMessage({
