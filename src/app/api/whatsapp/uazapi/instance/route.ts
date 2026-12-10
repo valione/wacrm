@@ -28,7 +28,7 @@ import {
   setInstanceWebhook,
   isGoneError,
 } from '@/lib/whatsapp/uazapi-api'
-import { loadChannelConfigMaybe, saveDefaultChannel } from '@/lib/whatsapp/channels'
+import { loadChannelConfigMaybe, saveDefaultChannel, promoteNextDefault } from '@/lib/whatsapp/channels'
 
 /** `data:image/png;base64,...` pronto pro `<img src>` — a Uazapi às vezes manda o base64 cru. */
 function normalizeQrcode(qrcode: string | null): string | null {
@@ -310,6 +310,7 @@ export async function DELETE() {
     console.error('[uazapi/instance DELETE] delete de whatsapp_config falhou:', deleteError)
     return NextResponse.json({ error: 'Failed to delete configuration' }, { status: 500 })
   }
+  await promoteNextDefault(supabaseAdmin(), accountId)
 
   return NextResponse.json({ ok: true })
 }

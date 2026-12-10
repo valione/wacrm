@@ -27,6 +27,7 @@ import { Switch } from '@/components/ui/switch';
 import { SettingsPanelHead } from './settings-panel-head';
 import { WhatsAppWahaConfig } from './whatsapp-waha-config';
 import { WhatsAppUazapiConfig } from './whatsapp-uazapi-config';
+import { WhatsAppChannels } from './whatsapp-channels';
 import {
   Accordion,
   AccordionItem,
@@ -556,8 +557,11 @@ export function WhatsAppConfig() {
   // Passed to the WAHA panel so a session going live (or being torn
   // down) re-runs the provider/health fetch — that keeps `savedProvider`
   // fresh and re-locks/unlocks the selector cards accordingly.
+  // Bumped on every reload so the channel list (multinúmero) refreshes too.
+  const [channelsKey, setChannelsKey] = useState(0);
   const reloadStatus = useCallback(() => {
     if (accountId) void fetchConfig(accountId, true);
+    setChannelsKey((k) => k + 1);
   }, [accountId, fetchConfig]);
 
   function handleCopyWebhookUrl() {
@@ -1185,6 +1189,8 @@ export function WhatsAppConfig() {
       </div>
     </div>
       )}
+
+      <WhatsAppChannels refreshKey={channelsKey} />
     </section>
   );
 }

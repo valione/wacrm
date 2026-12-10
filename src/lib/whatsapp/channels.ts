@@ -15,6 +15,10 @@ type Db = { from: (table: string) => any }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ConfigRow = any
 
+/** Colunas de um canal que podem ir para o navegador (nunca o token). */
+export const CHANNEL_PUBLIC_COLUMNS =
+  'id, name, color, is_default, position, provider, provider_phone, status, created_at'
+
 /**
  * Carrega o canal `channelId` da conta ou, sem ele, o canal padrão.
  * Devolve o mesmo `{ data, error }` do `.single()` que os call sites já
@@ -139,4 +143,22 @@ export async function saveDefaultChannel(
     .from('whatsapp_config')
     .insert({ name: 'Principal', ...row, account_id: accountId, is_default: true })
   return { error }
+}
+
+/**
+ * Depois de apagar o canal padrão: se sobrou algum canal, o mais antigo
+ * vira o padrão — a conta nunca fica sem número para responder.
+ */
+export async function promoteNextDefault(db: Db, accountId: string): Promise<void> {
+  const { data: current } = await loadChannelConfigMaybe<{ id: string }>(db, accountId, null, 'id')
+  if (current) return
+  const { data } = await db
+    .from('whatsapp_config')
+    .select('id')
+    .eq('account_id', accountId)
+    .order('position', { ascending: true })
+    .order('created_at', { ascending: true })
+    .limit(1)
+  const next = ((data ?? []) as { id: string }[])[0]
+  if (next) await db.from('whatsapp_config').update({ is_default: true }).eq('id', next.id)
 }
