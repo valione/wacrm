@@ -34,6 +34,13 @@ export function uazapiInstanceName(accountId: string, channelId?: string | null)
   return channelId ? `wacrm_${accountId}_${channelId}` : `wacrm_${accountId}`
 }
 
+/** URL que a Uazapi chama a cada evento, com o segredo embutido (null sem NEXT_PUBLIC_SITE_URL). */
+export function uazapiWebhookUrl(): string | null {
+  const site = process.env.NEXT_PUBLIC_SITE_URL
+  if (!site) return null
+  return `${site.replace(/\/$/, '')}/api/whatsapp/webhook/uazapi?s=${process.env.UAZAPI_WEBHOOK_SECRET}`
+}
+
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const INSTANCE_NAME = new RegExp(`^wacrm_(${UUID})(?:_(${UUID}))?$`, 'i')
 

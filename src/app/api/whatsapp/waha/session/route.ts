@@ -22,7 +22,7 @@ import {
   logoutAndDelete,
   fromChatId,
 } from '@/lib/whatsapp/waha-api'
-import { loadChannelConfigMaybe, saveDefaultChannel } from '@/lib/whatsapp/channels'
+import { loadChannelConfigMaybe, saveDefaultChannel, promoteNextDefault } from '@/lib/whatsapp/channels'
 
 export async function POST() {
   if (!wahaEnabled()) return NextResponse.json({ error: 'waha_not_configured' }, { status: 501 })
@@ -202,6 +202,7 @@ export async function DELETE() {
     console.error('[waha/session DELETE] delete de whatsapp_config falhou:', deleteError)
     return NextResponse.json({ error: 'Failed to delete configuration' }, { status: 500 })
   }
+  await promoteNextDefault(supabaseAdmin(), accountId)
 
   return NextResponse.json({ ok: true })
 }

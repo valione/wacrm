@@ -31,7 +31,7 @@ import {
   isGoneError,
 } from '@/lib/whatsapp/uazapi-api'
 import { resolveStatusPatch } from '@/lib/whatsapp/status-sync'
-import { loadChannelConfigMaybe } from '@/lib/whatsapp/channels'
+import { loadChannelConfigMaybe, promoteNextDefault } from '@/lib/whatsapp/channels'
 
 /**
  * Resolve the caller's account_id from their profile. Inlined here
@@ -836,6 +836,7 @@ export async function DELETE() {
         { status: 500 }
       )
     }
+    await promoteNextDefault(supabaseAdmin(), accountId)
 
     return NextResponse.json({ success: true })
   } catch (error) {
