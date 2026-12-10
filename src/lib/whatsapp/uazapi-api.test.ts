@@ -164,6 +164,23 @@ describe('uazapi-api', () => {
     expect(JSON.parse(init.body as string)).toEqual({ number: '5511999999999', text: 'oi' })
   })
 
+  it('uazapiSendMenu faz POST /send/menu com o corpo convertido', async () => {
+    const mock = fetch as ReturnType<typeof vi.fn>
+    mock.mockResolvedValue(new Response(JSON.stringify({ messageid: 'MENU1' }), { status: 200 }))
+    const { uazapiSendMenu } = await import('./uazapi-api')
+    const r = await uazapiSendMenu({
+      token: 'inst-token', number: '5511999999999',
+      payload: { kind: 'buttons', body: 'Qual curso?', buttons: [{ id: 'dir', title: 'Direito' }] },
+    })
+    expect(r.messageId).toBe('MENU1')
+    const [url, init] = mock.mock.calls[0]
+    expect(url).toBe('http://uazapi.local:8080/send/menu')
+    expect((init.headers as Record<string, string>).token).toBe('inst-token')
+    expect(JSON.parse(init.body as string)).toEqual({
+      number: '5511999999999', type: 'button', text: 'Qual curso?', choices: ['Direito|dir'],
+    })
+  })
+
   it('uazapiSendText inclui replyid quando replyId é informado', async () => {
     const mock = fetch as ReturnType<typeof vi.fn>
     mock.mockResolvedValue(new Response(JSON.stringify({ messageid: 'ABC' }), { status: 200 }))

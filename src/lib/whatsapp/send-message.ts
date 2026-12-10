@@ -318,7 +318,7 @@ export async function sendMessageToConversation(
   if (!provider.capabilities.supportsInteractive && messageType === 'interactive') {
     throw new SendMessageError(
       'unsupported_by_provider',
-      'Mensagens interativas não são suportadas pelo provedor WAHA.',
+      'Mensagens interativas (botões e listas) não são suportadas por este provedor.',
       422
     );
   }
@@ -404,9 +404,17 @@ export async function sendMessageToConversation(
       return result.messageId;
     }
     if (messageType === 'interactive') {
-      // Only reachable for Meta — the capability guard above rejects
-      // `interactive` for providers without `supportsInteractive`.
       const p = interactivePayload!;
+      // Uazapi (e futuros provedores) implementam sendInteractive; a Meta
+      // não implementa e segue pelo caminho original abaixo.
+      if (provider.sendInteractive) {
+        const result = await provider.sendInteractive({
+          to: phone,
+          payload: p,
+          replyToExternalId: contextMessageId,
+        });
+        return result.messageId;
+      }
       if (p.kind === 'buttons') {
         const result = await sendInteractiveButtons({
           phoneNumberId: config.phone_number_id!,

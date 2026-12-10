@@ -91,6 +91,34 @@ export function matchReplyId(
 }
 
 /**
+ * Resposta DIGITADA igual ao título de um botão/item ("direito" para o
+ * botão "Direito"). Cobre quem não vê os botões (WhatsApp Web, aparelho
+ * antigo) e responde escrevendo. Igualdade exata, sem acento/caixa.
+ */
+export function matchReplyTitle(
+  node: { node_type: string; config: Record<string, unknown> },
+  text: string,
+): string | null {
+  const norm = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const typed = norm(text);
+  if (!typed) return null;
+  if (node.node_type === "send_buttons") {
+    const cfg = node.config as unknown as SendButtonsNodeConfig;
+    const hit = cfg.buttons?.find((b) => b.title && norm(b.title) === typed);
+    return hit?.next_node_key ?? null;
+  }
+  if (node.node_type === "send_list") {
+    const cfg = node.config as unknown as SendListNodeConfig;
+    for (const section of cfg.sections ?? []) {
+      const hit = section.rows?.find((r) => r.title && norm(r.title) === typed);
+      if (hit) return hit.next_node_key;
+    }
+  }
+  return null;
+}
+
+/**
  * Case-insensitive contains/exact match against a list of keywords.
  * Used by the trigger evaluator. Stable enough that the v3 builder
  * UI can preview matches by passing canned strings.
@@ -1079,6 +1107,12 @@ async function handleReplyForActiveRun(
       currentNode.node_type === "send_list")
   ) {
     matched = matchReplyId(currentNode, message.reply_id);
+  } else if (
+    message.kind === "text" &&
+    (currentNode.node_type === "send_buttons" ||
+      currentNode.node_type === "send_list")
+  ) {
+    matched = matchReplyTitle(currentNode, message.text);
   } else if (
     message.kind === "text" &&
     currentNode.node_type === "collect_input"
