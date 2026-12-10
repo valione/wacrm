@@ -16,7 +16,7 @@ import {
   type UazapiMessagePayload,
 } from '@/lib/whatsapp/uazapi-webhook'
 import { persistInboundMessage, applyStatusByExternalId } from '@/lib/whatsapp/inbound'
-import { uazapiEnabled, downloadMessageFile } from '@/lib/whatsapp/uazapi-api'
+import { uazapiEnabled, downloadMessageFile, parseUazapiInstanceName } from '@/lib/whatsapp/uazapi-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
 
 // Mesmo tuning do webhook WAHA — dá margem para o processamento em
@@ -58,25 +58,28 @@ export async function POST(request: NextRequest) {
   const db = supabaseAdmin()
   // access_token = token da instância (criptografado) — necessário para o
   // download de mídia (POST /message/download) no processamento abaixo.
-  let config: { account_id: string; user_id: string; access_token: string | null } | null = null
+  let config: { id: string; account_id: string; user_id: string; access_token: string | null } | null = null
   if (event.instance) {
     const { data } = await db
       .from('whatsapp_config')
-      .select('account_id, user_id, access_token')
+      .select('id, account_id, user_id, access_token')
       .eq('provider_session', event.instance)
       .eq('provider', 'uazapi')
       .maybeSingle()
     config = data
   }
-  if (!config && event.instanceName?.startsWith('wacrm_')) {
-    const accountId = event.instanceName.slice('wacrm_'.length)
-    const { data } = await db
+  const parsed = parseUazapiInstanceName(event.instanceName)
+  if (!config && parsed) {
+    // `wacrm_<conta>_<canal>` aponta o canal; o nome antigo `wacrm_<conta>`
+    // é o primeiro canal Uazapi da conta (o mais antigo).
+    let q = db
       .from('whatsapp_config')
-      .select('account_id, user_id, access_token')
-      .eq('account_id', accountId)
+      .select('id, account_id, user_id, access_token')
+      .eq('account_id', parsed.accountId)
       .eq('provider', 'uazapi')
-      .maybeSingle()
-    config = data
+    if (parsed.channelId) q = q.eq('id', parsed.channelId)
+    const { data } = await q.order('created_at', { ascending: true }).limit(1)
+    config = data?.[0] ?? null
   }
   if (!config) {
     console.warn(
@@ -116,7 +119,13 @@ export async function POST(request: NextRequest) {
           payload,
           '/api/whatsapp/uazapi/media',
         )
-        if (normalized) await persistInboundMessage(normalized, config.account_id, config.user_id)
+        if (normalized) {
+          await persistInboundMessage(
+            { ...normalized, channelId: config.id },
+            config.account_id,
+            config.user_id,
+          )
+        }
       } else if (eventType === 'messages_update') {
         // Real: {MessageIDs: string[], Type: 'Read'|..., Timestamp: segundos}
         // Doc:  {messageid, status, messageTimestamp: ms}
@@ -144,13 +153,12 @@ export async function POST(request: NextRequest) {
       } else if (eventType === 'connection') {
         const p = (raw.event ?? event.data ?? {}) as { status?: string; state?: string }
         const connStatus = p.status ?? p.state
-        // Update por account_id (+provider), não por provider_session — o
-        // formato real não traz o id da instância no payload.
+        // Update pelo id do canal que casou acima (o formato real não traz
+        // o id da instância; o canal sai do instanceName).
         if (connStatus === 'disconnected' || connStatus === 'hibernated') {
           await db.from('whatsapp_config')
             .update({ status: 'disconnected' })
-            .eq('account_id', config.account_id)
-            .eq('provider', 'uazapi')
+            .eq('id', config.id)
           await db.from('notifications').insert({
             account_id: config.account_id,
             user_id: config.user_id,
@@ -161,8 +169,7 @@ export async function POST(request: NextRequest) {
         } else if (connStatus === 'connected') {
           await db.from('whatsapp_config')
             .update({ status: 'connected' })
-            .eq('account_id', config.account_id)
-            .eq('provider', 'uazapi')
+            .eq('id', config.id)
         }
       }
     } catch (err) {

@@ -31,6 +31,7 @@ import {
   isGoneError,
 } from '@/lib/whatsapp/uazapi-api'
 import { resolveStatusPatch } from '@/lib/whatsapp/status-sync'
+import { loadChannelConfigMaybe } from '@/lib/whatsapp/channels'
 
 /**
  * Resolve the caller's account_id from their profile. Inlined here
@@ -169,13 +170,12 @@ export async function GET() {
       )
     }
 
-    const { data: config, error: configError } = await supabase
-      .from('whatsapp_config')
-      .select(
-        'phone_number_id, waba_id, access_token, status, provider, provider_session, provider_phone'
-      )
-      .eq('account_id', accountId)
-      .maybeSingle()
+    const { data: config, error: configError } = await loadChannelConfigMaybe(
+      supabase,
+      accountId,
+      null,
+      'phone_number_id, waba_id, access_token, status, provider, provider_session, provider_phone'
+    )
 
     if (configError) {
       console.error('Error fetching whatsapp_config:', configError)
@@ -606,11 +606,7 @@ export async function POST(request: Request) {
     // Look up any pre-existing row for this account so we know whether
     // this number is already registered with Meta — if so we can skip
     // /register when the user didn't provide a PIN this time around.
-    const { data: existing } = await supabase
-      .from('whatsapp_config')
-      .select('id, registered_at, phone_number_id')
-      .eq('account_id', accountId)
-      .maybeSingle()
+    const { data: existing } = await loadChannelConfigMaybe(supabase, accountId, null, 'id, registered_at, phone_number_id')
 
     const sameNumber =
       existing?.phone_number_id === phone_number_id &&
@@ -709,7 +705,7 @@ export async function POST(request: Request) {
       const { error: updateError } = await supabase
         .from('whatsapp_config')
         .update(baseRow)
-        .eq('account_id', accountId)
+        .eq('id', existing.id)
 
       if (updateError) {
         console.error('Error updating whatsapp_config:', updateError)
@@ -728,6 +724,9 @@ export async function POST(request: Request) {
         .insert({
           account_id: accountId,
           user_id: user.id,
+          // Primeiro canal da conta: já nasce padrão (migração 051).
+          name: 'Principal',
+          is_default: true,
           ...baseRow,
         })
 
@@ -800,11 +799,7 @@ export async function DELETE() {
       )
     }
 
-    const { data: config } = await supabase
-      .from('whatsapp_config')
-      .select('provider, provider_session, access_token')
-      .eq('account_id', accountId)
-      .maybeSingle()
+    const { data: config } = await loadChannelConfigMaybe(supabase, accountId, null, 'id, provider, provider_session, access_token')
 
     if (config?.provider === 'waha' && wahaEnabled() && config.provider_session) {
       try {
@@ -824,10 +819,15 @@ export async function DELETE() {
       }
     }
 
+    // Remove o canal padrão (a tela de hoje gerencia um número só; a gestão
+    // de vários canais vem na parte 3 do multinúmero).
+    if (!config) {
+      return NextResponse.json({ success: true })
+    }
     const { error: deleteError } = await supabase
       .from('whatsapp_config')
       .delete()
-      .eq('account_id', accountId)
+      .eq('id', config.id)
 
     if (deleteError) {
       console.error('Error deleting whatsapp_config:', deleteError)

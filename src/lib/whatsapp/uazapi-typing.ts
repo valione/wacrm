@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt } from './encryption'
 import { uazapiSendPresence } from './uazapi-api'
 import { resolveContactSendTarget } from './wa-identity'
+import { loadConversationChannel } from './channels'
 
 /** Tempo do "digitando…": cobre a geração da resposta; some quando ela chega. */
 const TYPING_MS = 25_000
@@ -18,12 +19,15 @@ export async function showUazapiTyping(
   db: SupabaseClient<any, any, any>,
   accountId: string,
   contactId: string,
+  conversationId?: string | null,
 ): Promise<boolean> {
-  const { data: config } = await db
-    .from('whatsapp_config')
-    .select('provider, access_token')
-    .eq('account_id', accountId)
-    .maybeSingle()
+  // Canal da conversa (multinúmero); sem ela, o padrão.
+  const { data: config } = await loadConversationChannel(
+    db,
+    accountId,
+    conversationId,
+    'provider, access_token',
+  )
   if (config?.provider !== 'uazapi') return false
 
   const { data: contact } = await db

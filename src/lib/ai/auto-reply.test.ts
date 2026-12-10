@@ -211,9 +211,11 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
 describe('dispatchInboundToAiReply — typing indicator (#527)', () => {
   it('shows "typing…" on the inbound wamid before calling the LLM', async () => {
     await dispatchInboundToAiReply(ARGS)
+    // Multinúmero: credenciais do canal da conversa.
     expect(h.loadAccountMetaCredentials).toHaveBeenCalledWith(
       expect.anything(),
       'acct-1',
+      'conv-1',
     )
     expect(h.sendTypingIndicator).toHaveBeenCalledTimes(1)
     expect(h.sendTypingIndicator).toHaveBeenCalledWith({
@@ -232,7 +234,7 @@ describe('dispatchInboundToAiReply — typing indicator (#527)', () => {
   it('conta Uazapi: digitando pela Uazapi, sem chamar a Meta', async () => {
     h.showUazapiTyping.mockResolvedValue(true)
     await dispatchInboundToAiReply(ARGS)
-    expect(h.showUazapiTyping).toHaveBeenCalledWith(expect.anything(), 'acct-1', 'contact-1')
+    expect(h.showUazapiTyping).toHaveBeenCalledWith(expect.anything(), 'acct-1', 'contact-1', 'conv-1')
     expect(h.sendTypingIndicator).not.toHaveBeenCalled()
     expect(h.engineSendText).toHaveBeenCalledTimes(1)
   })

@@ -186,6 +186,8 @@ export interface Conversation {
   id: string;
   user_id: string;
   contact_id: string;
+  /** Canal (whatsapp_config.id) da conversa — multinúmero, migração 051. */
+  channel_id?: string | null;
   status: ConversationStatus;
   assigned_agent_id?: string;
   last_message_text?: string;
@@ -324,6 +326,11 @@ export interface MessageReaction {
 export interface WhatsAppConfig {
   id: string;
   user_id: string;
+  /** Multinúmero (migração 051): nome e cor do canal, e se é o padrão da conta. */
+  name?: string | null;
+  color?: string | null;
+  is_default?: boolean;
+  position?: number;
   /** Provedor da conexão. 'meta' = Cloud API oficial; 'waha'/'uazapi' = sessão via QR. */
   provider: 'meta' | 'waha' | 'uazapi';
   /** Identificador da sessão/instância no provedor não-Meta (nome da sessão WAHA ou id da instância Uazapi). Null para Meta. */
