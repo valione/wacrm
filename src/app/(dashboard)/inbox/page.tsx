@@ -218,6 +218,8 @@ function InboxPageInner() {
         .from("whatsapp_config")
         .select("status")
         .eq("account_id", accountId)
+        // Multinúmero: o aviso olha o canal padrão (filtro por canal vem depois).
+        .eq("is_default", true)
         .maybeSingle();
 
       setWhatsappConnected(data?.status === "connected");
@@ -616,6 +618,9 @@ function InboxPageInner() {
         .from("conversations")
         .select("id")
         .eq("contact_id", contactId)
+        // Multinúmero: uma conversa por canal — abre a mais recente.
+        .order("last_message_at", { ascending: false, nullsFirst: false })
+        .limit(1)
         .maybeSingle();
       setResyncToken((prev) => prev + 1);
       if (data?.id) {

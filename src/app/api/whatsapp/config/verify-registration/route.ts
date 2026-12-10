@@ -5,6 +5,7 @@ import {
   getSubscribedApps,
   verifyPhoneNumber,
 } from '@/lib/whatsapp/meta-api'
+import { loadMetaChannelConfig } from '@/lib/whatsapp/channels'
 
 /**
  * GET /api/whatsapp/config/verify-registration
@@ -55,11 +56,7 @@ export async function GET() {
     })
   }
 
-  const { data: config } = await supabase
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', accountId)
-    .maybeSingle()
+  const { data: config } = await loadMetaChannelConfig(supabase, accountId)
 
   if (!config) {
     return NextResponse.json({

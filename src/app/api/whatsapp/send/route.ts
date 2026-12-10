@@ -12,6 +12,7 @@ import {
   SendMessageError,
 } from '@/lib/whatsapp/send-message'
 import { signOutboundText } from '@/lib/whatsapp/signature'
+import { loadChannelConfig } from '@/lib/whatsapp/channels'
 
 // The dashboard's outbound-send endpoint. It owns auth, per-user rate
 // limiting, and the two ways the UI targets a thread — an existing
@@ -61,6 +62,8 @@ export async function POST(request: Request) {
       // yet (Contact detail → Send template) — we find-or-create one below.
       conversation_id: conversationIdInput,
       contact_id,
+      // Multinúmero: canal da nova conversa (opcional; padrão da conta).
+      channel_id,
       message_type,
       content_text,
       media_url,
@@ -154,7 +157,8 @@ export async function POST(request: Request) {
         supabase,
         accountId,
         userId,
-        contact_id
+        contact_id,
+        typeof channel_id === 'string' && channel_id ? channel_id : null
       )
       if (!resolved) {
         return NextResponse.json(
@@ -227,12 +231,22 @@ async function findOrCreateConversation(
   accountId: string,
   userId: string,
   contactId: string,
+  requestedChannelId: string | null,
 ): Promise<string | null> {
-  const { data: existing } = await supabase
+  // Multinúmero: a conversa é por (contato, canal). Sem canal pedido, vale o
+  // padrão da conta; uma conversa legada sem canal é reaproveitada.
+  const { data: channel } = await loadChannelConfig(supabase, accountId, requestedChannelId, 'id')
+  const channelId: string | null = channel?.id ?? null
+
+  let lookup = supabase
     .from('conversations')
     .select('id')
     .eq('account_id', accountId)
     .eq('contact_id', contactId)
+  if (channelId) lookup = lookup.or(`channel_id.eq.${channelId},channel_id.is.null`)
+  const { data: existing } = await lookup
+    .order('channel_id', { ascending: true, nullsFirst: false })
+    .limit(1)
     .maybeSingle()
 
   if (existing) return existing.id
@@ -243,6 +257,7 @@ async function findOrCreateConversation(
       account_id: accountId,
       user_id: userId,
       contact_id: contactId,
+      ...(channelId ? { channel_id: channelId } : {}),
     })
     .select('id')
     .single()

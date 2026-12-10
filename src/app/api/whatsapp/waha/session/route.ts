@@ -22,6 +22,7 @@ import {
   logoutAndDelete,
   fromChatId,
 } from '@/lib/whatsapp/waha-api'
+import { loadChannelConfigMaybe, saveDefaultChannel } from '@/lib/whatsapp/channels'
 
 export async function POST() {
   if (!wahaEnabled()) return NextResponse.json({ error: 'waha_not_configured' }, { status: 501 })
@@ -37,11 +38,7 @@ export async function POST() {
   // Config Meta ativa bloqueia — o usuário desconecta primeiro (mesma
   // regra que o POST /api/whatsapp/config aplica no sentido inverso
   // via unicidade de phone_number_id / account_id).
-  const { data: existing, error: existingError } = await supabaseAdmin()
-    .from('whatsapp_config')
-    .select('provider')
-    .eq('account_id', accountId)
-    .maybeSingle()
+  const { data: existing, error: existingError } = await loadChannelConfigMaybe(supabaseAdmin(), accountId, null, 'provider')
   if (existingError) {
     console.error('[waha/session POST] lookup de whatsapp_config falhou:', existingError)
     return NextResponse.json({ error: 'Failed to validate configuration' }, { status: 500 })
@@ -146,29 +143,21 @@ export async function GET() {
   if (info.status === 'WORKING' && phone) {
     // Não sobrescrever config Meta existente silenciosamente — mesmo
     // guard do POST, aplicado aqui porque este GET também escreve.
-    const { data: existing, error: existingError } = await supabaseAdmin()
-      .from('whatsapp_config')
-      .select('provider')
-      .eq('account_id', accountId)
-      .maybeSingle()
+    const { data: existing, error: existingError } = await loadChannelConfigMaybe(supabaseAdmin(), accountId, null, 'provider')
     if (existingError) {
       console.error('[waha/session GET] lookup de whatsapp_config falhou:', existingError)
     } else if (!existing || existing.provider !== 'meta') {
       // Grava/atualiza a config na primeira vez que a sessão fica ativa.
-      const { error: upsertError } = await supabaseAdmin().from('whatsapp_config').upsert(
-        {
-          account_id: accountId,
-          user_id: userId,
-          provider: 'waha',
-          provider_session: session,
-          provider_phone: phone,
-          phone_number_id: null,
-          access_token: 'waha', // NOT NULL no schema; valor sentinela nunca usado
-          status: 'connected',
-          connected_at: new Date().toISOString(),
-        },
-        { onConflict: 'account_id' },
-      )
+      const { error: upsertError } = await saveDefaultChannel(supabaseAdmin(), accountId, {
+        user_id: userId,
+        provider: 'waha',
+        provider_session: session,
+        provider_phone: phone,
+        phone_number_id: null,
+        access_token: 'waha', // NOT NULL no schema; valor sentinela nunca usado
+        status: 'connected',
+        connected_at: new Date().toISOString(),
+      })
       if (upsertError) {
         console.error('[waha/session GET] upsert de whatsapp_config falhou:', upsertError)
       }
@@ -208,6 +197,7 @@ export async function DELETE() {
     .delete()
     .eq('account_id', accountId)
     .eq('provider', 'waha')
+    .eq('provider_session', session)
   if (deleteError) {
     console.error('[waha/session DELETE] delete de whatsapp_config falhou:', deleteError)
     return NextResponse.json({ error: 'Failed to delete configuration' }, { status: 500 })

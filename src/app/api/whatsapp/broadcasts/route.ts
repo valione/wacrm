@@ -15,6 +15,7 @@ import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { CAPABILITIES } from '@/lib/whatsapp/providers/resolve'
 import { resolveAudienceServer, AudienceError, type AudienceInput } from '@/lib/broadcasts/audience'
+import { loadChannelConfig } from '@/lib/whatsapp/channels'
 
 /** Cap shared with the existing v1/broadcast-core flow (MAX_RECIPIENTS). */
 const MAX_RECIPIENTS = 1000
@@ -143,11 +144,7 @@ export async function POST(request: Request) {
 
   const admin = supabaseAdmin()
 
-  const { data: config, error: configError } = await admin
-    .from('whatsapp_config')
-    .select('provider')
-    .eq('account_id', accountId)
-    .maybeSingle()
+  const { data: config, error: configError } = await loadChannelConfig(admin, accountId, null, 'provider')
   if (configError) {
     console.error('[whatsapp/broadcasts POST] lookup de whatsapp_config falhou:', configError)
     return NextResponse.json({ error: 'Failed to validate configuration' }, { status: 500 })

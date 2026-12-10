@@ -369,7 +369,9 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
-          config.mirror_inbound_media !== false
+          config.mirror_inbound_media !== false,
+          // Canal (migração 051): a conversa é por contato e número.
+          config.id
         )
       }
     }
@@ -488,7 +490,8 @@ async function processMessage(
   accessToken: string,
   // Per-account opt-out for the inbound-media mirror (migration 039).
   // See parseMessageContent for what it turns off.
-  mirrorMedia: boolean
+  mirrorMedia: boolean,
+  channelId: string | null = null
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the latter
   // for a sender who has adopted a WhatsApp username (#519). Note the
@@ -525,7 +528,8 @@ async function processMessage(
     const convResult = await findOrCreateConversation(
       accountId,
       configOwnerUserId,
-      contactOutcome.contact.id
+      contactOutcome.contact.id,
+      channelId
     )
     if (!convResult) return
 
@@ -590,6 +594,7 @@ async function processMessage(
     waUserId: identity.waUserId,
     waParentUserId: identity.waParentUserId,
     waUsername: identity.waUsername,
+    channelId,
   }
 
   await persistInboundMessage(normalized, accountId, configOwnerUserId)

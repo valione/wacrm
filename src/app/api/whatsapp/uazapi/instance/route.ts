@@ -28,6 +28,7 @@ import {
   setInstanceWebhook,
   isGoneError,
 } from '@/lib/whatsapp/uazapi-api'
+import { loadChannelConfigMaybe, saveDefaultChannel } from '@/lib/whatsapp/channels'
 
 /** `data:image/png;base64,...` pronto pro `<img src>` — a Uazapi às vezes manda o base64 cru. */
 function normalizeQrcode(qrcode: string | null): string | null {
@@ -48,11 +49,14 @@ export async function POST() {
     return toErrorResponse(err)
   }
 
-  const { data: existing, error: existingError } = await supabaseAdmin()
-    .from('whatsapp_config')
-    .select('provider, access_token')
-    .eq('account_id', accountId)
-    .maybeSingle()
+  // Canal padrão da conta (multinúmero: a gestão de vários canais vem na
+  // parte 3; por ora esta rota cuida do número padrão).
+  const { data: existing, error: existingError } = await loadChannelConfigMaybe(
+    supabaseAdmin(),
+    accountId,
+    null,
+    'id, provider, access_token',
+  )
   if (existingError) {
     console.error('[uazapi/instance POST] lookup de whatsapp_config falhou:', existingError)
     return NextResponse.json({ error: 'Failed to validate configuration' }, { status: 500 })
@@ -115,8 +119,7 @@ export async function POST() {
       const { error: cleanupError } = await supabaseAdmin()
         .from('whatsapp_config')
         .delete()
-        .eq('account_id', accountId)
-        .eq('provider', 'uazapi')
+        .eq('id', existing.id)
       if (cleanupError) {
         console.error('[uazapi/instance POST] limpeza de config-fantasma falhou:', cleanupError)
       }
@@ -168,19 +171,15 @@ export async function POST() {
 
   // provider_session = id da instância (não o nome) — é o valor que o
   // webhook recebe em `event.instance` (ver comentário em createInstance).
-  const { error: upsertError } = await supabaseAdmin().from('whatsapp_config').upsert(
-    {
-      account_id: accountId,
-      user_id: userId,
-      provider: 'uazapi',
-      provider_session: created.id,
-      provider_phone: null,
-      phone_number_id: null,
-      access_token: encryptedToken,
-      status: 'disconnected',
-    },
-    { onConflict: 'account_id' },
-  )
+  const { error: upsertError } = await saveDefaultChannel(supabaseAdmin(), accountId, {
+    user_id: userId,
+    provider: 'uazapi',
+    provider_session: created.id,
+    provider_phone: null,
+    phone_number_id: null,
+    access_token: encryptedToken,
+    status: 'disconnected',
+  })
   if (upsertError) {
     console.error('[uazapi/instance POST] upsert de whatsapp_config falhou:', upsertError)
     await deleteInstance({ token: created.token }).catch(() => {})
@@ -215,12 +214,13 @@ export async function GET() {
     return toErrorResponse(err)
   }
 
-  const { data: config, error: configError } = await supabaseAdmin()
-    .from('whatsapp_config')
-    .select('access_token')
-    .eq('account_id', accountId)
-    .eq('provider', 'uazapi')
-    .maybeSingle()
+  const { data: defaultChannel, error: configError } = await loadChannelConfigMaybe(
+    supabaseAdmin(),
+    accountId,
+    null,
+    'id, provider, access_token',
+  )
+  const config = defaultChannel?.provider === 'uazapi' ? defaultChannel : null
   if (configError) {
     console.error('[uazapi/instance GET] lookup de whatsapp_config falhou:', configError)
     return NextResponse.json({ error: 'Failed to fetch configuration' }, { status: 500 })
@@ -249,8 +249,7 @@ export async function GET() {
         status: 'connected',
         connected_at: new Date().toISOString(),
       })
-      .eq('account_id', accountId)
-      .eq('provider', 'uazapi')
+      .eq('id', config.id)
     if (updateError) {
       console.error('[uazapi/instance GET] update de whatsapp_config falhou:', updateError)
     }
@@ -274,12 +273,13 @@ export async function DELETE() {
     return toErrorResponse(err)
   }
 
-  const { data: config, error: configError } = await supabaseAdmin()
-    .from('whatsapp_config')
-    .select('access_token')
-    .eq('account_id', accountId)
-    .eq('provider', 'uazapi')
-    .maybeSingle()
+  const { data: defaultChannel, error: configError } = await loadChannelConfigMaybe(
+    supabaseAdmin(),
+    accountId,
+    null,
+    'id, provider, access_token',
+  )
+  const config = defaultChannel?.provider === 'uazapi' ? defaultChannel : null
   if (configError) {
     console.error('[uazapi/instance DELETE] lookup de whatsapp_config falhou:', configError)
     return NextResponse.json({ error: 'Failed to fetch configuration' }, { status: 500 })
@@ -301,11 +301,11 @@ export async function DELETE() {
     }
   }
 
+  if (!config) return NextResponse.json({ ok: true })
   const { error: deleteError } = await supabaseAdmin()
     .from('whatsapp_config')
     .delete()
-    .eq('account_id', accountId)
-    .eq('provider', 'uazapi')
+    .eq('id', config.id)
   if (deleteError) {
     console.error('[uazapi/instance DELETE] delete de whatsapp_config falhou:', deleteError)
     return NextResponse.json({ error: 'Failed to delete configuration' }, { status: 500 })

@@ -25,8 +25,24 @@ export function uazapiEnabled(): boolean {
   )
 }
 
-export function uazapiInstanceName(accountId: string): string {
-  return `wacrm_${accountId}`
+/**
+ * Nome da instância no servidor Uazapi. O primeiro canal da conta mantém o
+ * nome antigo `wacrm_<conta>`; canais adicionais (multinúmero, migração 051)
+ * usam `wacrm_<conta>_<canal>`, para o webhook saber de qual número veio.
+ */
+export function uazapiInstanceName(accountId: string, channelId?: string | null): string {
+  return channelId ? `wacrm_${accountId}_${channelId}` : `wacrm_${accountId}`
+}
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+const INSTANCE_NAME = new RegExp(`^wacrm_(${UUID})(?:_(${UUID}))?$`, 'i')
+
+/** Inverso de uazapiInstanceName; null se o nome não é do CRM. */
+export function parseUazapiInstanceName(
+  name: string | null | undefined,
+): { accountId: string; channelId: string | null } | null {
+  const m = name ? INSTANCE_NAME.exec(name) : null
+  return m ? { accountId: m[1], channelId: m[2] ?? null } : null
 }
 
 /** Injeta o header certo — `token` da instância ou `admintoken` do servidor. */

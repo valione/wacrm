@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
   const db = supabaseAdmin()
   const { data: config } = await db
     .from('whatsapp_config')
-    .select('account_id, user_id, provider_session')
+    .select('id, account_id, user_id, provider_session')
     .eq('provider_session', event.session)
     .eq('provider', 'waha')
     .maybeSingle()
@@ -62,7 +62,9 @@ export async function POST(request: NextRequest) {
           else payload.from = pn
         }
         const normalized = normalizeWahaMessage(payload, '/api/whatsapp/waha/media')
-        if (normalized) await persistInboundMessage(normalized, config.account_id, config.user_id)
+        if (normalized) {
+          await persistInboundMessage({ ...normalized, channelId: config.id }, config.account_id, config.user_id)
+        }
       } else if (event.event === 'message.ack') {
         const p = event.payload as { id: string; ack: number; timestamp?: number }
         const status = mapAckToStatus(p.ack)

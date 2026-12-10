@@ -73,6 +73,10 @@ export interface NormalizedInboundMessage {
   waUserId?: string | null
   waParentUserId?: string | null
   waUsername?: string | null
+  // Canal (whatsapp_config.id) pelo qual a mensagem chegou — o webhook
+  // preenche a partir do config que casou. A conversa é por contato E canal
+  // (migração 051). Ausente = conversa sem canal (comportamento antigo).
+  channelId?: string | null
 }
 
 // The happy-path status ladder — pending → sent → delivered → read →
@@ -503,7 +507,26 @@ export async function findOrCreateConversation(
   accountId: string,
   configOwnerUserId: string,
   contactId: string,
+  channelId: string | null = null,
 ) {
+  // Conversa por (contato, canal). Uma conversa legada sem canal (anterior à
+  // 051 ou criada por caminho que não sabia o canal) é adotada pelo canal e
+  // ganha o channel_id, em vez de abrir uma segunda conversa.
+  const lookup = () => {
+    let q = supabaseAdmin()
+      .from('conversations')
+      .select('*')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactId)
+    if (channelId) {
+      // Com canal: a do próprio canal antes da legada sem canal.
+      q = q
+        .or(`channel_id.eq.${channelId},channel_id.is.null`)
+        .order('channel_id', { ascending: true, nullsFirst: false })
+    }
+    return q.order('created_at', { ascending: true }).limit(1)
+  }
+
   // Look for an existing conversation in this account, oldest-first.
   //
   // We deliberately do NOT use `.single()` here. `.single()` errors on
@@ -517,13 +540,7 @@ export async function findOrCreateConversation(
   // Ordering oldest-first and taking one row makes the lookup resolve to
   // the same canonical survivor the dedup migration (036) keeps, so any
   // pre-existing duplicates converge instead of compounding.
-  const { data: existingRows, error: findError } = await supabaseAdmin()
-    .from('conversations')
-    .select('*')
-    .eq('account_id', accountId)
-    .eq('contact_id', contactId)
-    .order('created_at', { ascending: true })
-    .limit(1)
+  const { data: existingRows, error: findError } = await lookup()
 
   if (findError) {
     console.error('Error finding conversation:', findError)
@@ -531,7 +548,12 @@ export async function findOrCreateConversation(
   }
 
   if (existingRows && existingRows.length > 0) {
-    return { conversation: existingRows[0], created: false }
+    const found = existingRows[0]
+    if (channelId && !found.channel_id) {
+      await supabaseAdmin().from('conversations').update({ channel_id: channelId }).eq('id', found.id)
+      found.channel_id = channelId
+    }
+    return { conversation: found, created: false }
   }
 
   // Create new conversation. Same tenancy + audit split as
@@ -542,6 +564,7 @@ export async function findOrCreateConversation(
       account_id: accountId,
       user_id: configOwnerUserId,
       contact_id: contactId,
+      ...(channelId ? { channel_id: channelId } : {}),
     })
     .select()
     .single()
@@ -552,13 +575,7 @@ export async function findOrCreateConversation(
     // (migration 036) rejected the duplicate. Re-resolve the winning
     // row instead of dropping the message — mirrors findOrCreateContact.
     if (isUniqueViolation(createError)) {
-      const { data: raced } = await supabaseAdmin()
-        .from('conversations')
-        .select('*')
-        .eq('account_id', accountId)
-        .eq('contact_id', contactId)
-        .order('created_at', { ascending: true })
-        .limit(1)
+      const { data: raced } = await lookup()
       if (raced && raced.length > 0) {
         return { conversation: raced[0], created: false }
       }
@@ -631,7 +648,8 @@ export async function persistInboundMessage(
   const convResult = await findOrCreateConversation(
     accountId,
     configOwnerUserId,
-    contactRecord.id
+    contactRecord.id,
+    normalized.channelId ?? null,
   )
   if (!convResult) return
   const conversation = convResult.conversation
