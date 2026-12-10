@@ -401,13 +401,42 @@ async function sendInteractiveViaMeta(
   // more non-Meta providers (WAHA, Uazapi) are added.
   const caps = CAPABILITIES[config.provider as 'meta' | 'waha' | 'uazapi'] ?? CAPABILITIES.meta
   if (!caps.supportsInteractive) {
-    throw new Error('nó interativo não suportado em conta WAHA (fallback chega na fase 3)')
+    throw new Error('nó interativo não suportado por este provedor (WAHA)')
   }
 
   const phoneNumberId = config.phone_number_id
-  const accessToken = decrypt(config.access_token)
+  const accessToken = config.access_token ? decrypt(config.access_token) : null
+
+  // Fora da Meta (Uazapi), o provedor envia o menu; a Meta segue pelo
+  // caminho original abaixo, sem mudança.
+  const provider =
+    config.provider && config.provider !== 'meta'
+      ? resolveProvider(config, accessToken)
+      : null
+  const payload: InteractiveMessagePayload =
+    input.kind === 'buttons'
+      ? {
+          kind: 'buttons',
+          body: input.bodyText,
+          header: input.headerText,
+          footer: input.footerText,
+          buttons: input.buttons,
+        }
+      : {
+          kind: 'list',
+          body: input.bodyText,
+          header: input.headerText,
+          footer: input.footerText,
+          button_label: input.buttonLabel,
+          sections: input.sections,
+        }
 
   const attempt = async (phone: string): Promise<string> => {
+    if (provider?.sendInteractive) {
+      const r = await provider.sendInteractive({ to: phone, payload })
+      return r.messageId
+    }
+    if (!accessToken) throw new Error('Config Meta sem access token.')
     if (input.kind === 'buttons') {
       const r = await sendInteractiveButtons({
         phoneNumberId,
@@ -469,23 +498,7 @@ async function sendInteractiveViaMeta(
   // when their reply arrives. We DO persist the structured payload so
   // the inbox thread re-renders the buttons/rows the bot sent (round-
   // trip), matching the composer + automation send paths.
-  const interactivePayload: InteractiveMessagePayload =
-    input.kind === 'buttons'
-      ? {
-          kind: 'buttons',
-          body: input.bodyText,
-          header: input.headerText,
-          footer: input.footerText,
-          buttons: input.buttons,
-        }
-      : {
-          kind: 'list',
-          body: input.bodyText,
-          header: input.headerText,
-          footer: input.footerText,
-          button_label: input.buttonLabel,
-          sections: input.sections,
-        }
+  const interactivePayload = payload
 
   const { error: msgErr } = await db.from('messages').insert({
     conversation_id: input.conversationId,

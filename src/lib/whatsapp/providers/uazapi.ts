@@ -1,4 +1,4 @@
-import { uazapiSendText, uazapiSendMedia } from '@/lib/whatsapp/uazapi-api'
+import { uazapiSendText, uazapiSendMedia, uazapiSendMenu } from '@/lib/whatsapp/uazapi-api'
 import type { WhatsAppProvider } from './types'
 import { CAPABILITIES } from './types'
 
@@ -18,6 +18,9 @@ export function uazapiProvider(instanceToken: string): WhatsAppProvider {
         caption,
         docName: filename,
       })
+    },
+    async sendInteractive({ to, payload, replyToExternalId }) {
+      return uazapiSendMenu({ token: instanceToken, number: to, payload, replyId: replyToExternalId })
     },
   }
 }
