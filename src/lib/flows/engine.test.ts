@@ -88,6 +88,7 @@ vi.mock("./meta-send", () => ({
 import {
   dispatchInboundToFlows,
   matchReplyId,
+  matchReplyTitle,
   matchesKeywordTrigger,
   isAutoAdvancing,
   isSuspending,
@@ -100,6 +101,38 @@ import type {
   engineSendInteractiveList,
 } from "./meta-send";
 import type { ParsedInbound } from "./types";
+
+describe("matchReplyTitle", () => {
+  const buttons = {
+    node_type: "send_buttons",
+    config: {
+      text: "Qual curso?",
+      buttons: [
+        { reply_id: "dir", title: "Direito", next_node_key: "n_dir" },
+        { reply_id: "adm", title: "Administração", next_node_key: "n_adm" },
+      ],
+    },
+  };
+  it("casa o título digitado sem acento nem caixa", () => {
+    expect(matchReplyTitle(buttons, "  direito ")).toBe("n_dir");
+    expect(matchReplyTitle(buttons, "ADMINISTRACAO")).toBe("n_adm");
+  });
+  it("não casa texto parcial ou outro", () => {
+    expect(matchReplyTitle(buttons, "quero direito")).toBeNull();
+    expect(matchReplyTitle(buttons, "")).toBeNull();
+  });
+  it("casa item de lista", () => {
+    const list = {
+      node_type: "send_list",
+      config: {
+        text: "x",
+        button_label: "Ver",
+        sections: [{ rows: [{ reply_id: "pos", title: "Pós-graduação", next_node_key: "n_pos" }] }],
+      },
+    };
+    expect(matchReplyTitle(list, "pos-graduacao")).toBe("n_pos");
+  });
+});
 
 describe("matchReplyId", () => {
   it("returns null for nodes without options", () => {

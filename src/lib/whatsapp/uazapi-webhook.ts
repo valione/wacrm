@@ -95,6 +95,8 @@ export interface UazapiMessagePayload {
    * normalizeUazapiMessage.
    */
   fileURL?: string | null
+  /** Id do botão ou item de lista tocado (schema Message da Uazapi). */
+  buttonOrListid?: string | null
 }
 
 /** Retorna null para mensagens de grupo — fase 1 não as ingere (mesmo corte que a WAHA). */
@@ -117,6 +119,11 @@ export function normalizeUazapiMessage(
     mediaUrl = buildMediaProxyUrl(mediaProxyPath, data.fileURL)
   }
 
+  // Toque em botão/lista: o id da opção dirige o fluxo e o gatilho
+  // interactive_reply; o texto (título da opção) aparece na conversa.
+  const replyId = data.buttonOrListid?.trim() || null
+  if (replyId && !mediaUrl) contentType = 'interactive'
+
   return {
     externalId: data.messageid,
     fromPhone: fromChatId(data.chatid),
@@ -128,7 +135,7 @@ export function normalizeUazapiMessage(
     // usa segundos) — ver descrição do campo no schema Message.
     timestamp: new Date(data.messageTimestamp),
     replyToExternalId: data.quoted || null,
-    interactiveReplyId: null,
+    interactiveReplyId: replyId,
     fromMe: data.fromMe,
     // O schema Message do OpenAPI da Uazapi (consultado na Task 4) NÃO expõe
     // um campo de referral/CTWA/adsSourceUrl equivalente ao `message.referral`

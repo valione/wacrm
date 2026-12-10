@@ -4,6 +4,9 @@
 // Server-side apenas — usa UAZAPI_ADMIN_TOKEN (endpoints administrativos,
 // como criar instância) e o token de cada instância (demais endpoints).
 
+import type { InteractiveMessagePayload } from './interactive'
+import { buildUazapiMenuBody } from './uazapi-menu'
+
 function uazapiBase(): string {
   const url = process.env.UAZAPI_URL
   if (!url) throw new Error('UAZAPI_URL não configurada')
@@ -163,6 +166,20 @@ export async function uazapiSendText(args: {
   )
   const data = await r.json()
   if (!data.messageid) throw new Error('Uazapi sendText: resposta sem messageid')
+  return { messageId: data.messageid }
+}
+
+/** Botões ou lista via POST /send/menu — corpo montado em uazapi-menu.ts. */
+export async function uazapiSendMenu(args: {
+  token: string; number: string; payload: InteractiveMessagePayload; replyId?: string
+}): Promise<{ messageId: string }> {
+  const r = await uazapiFetch(
+    '/send/menu',
+    { method: 'POST', body: JSON.stringify(buildUazapiMenuBody(args.number, args.payload, args.replyId)) },
+    { token: args.token },
+  )
+  const data = await r.json()
+  if (!data.messageid) throw new Error('Uazapi sendMenu: resposta sem messageid')
   return { messageId: data.messageid }
 }
 
