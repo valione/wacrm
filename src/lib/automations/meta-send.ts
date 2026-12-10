@@ -16,6 +16,7 @@ import {
   templateContentText,
 } from '@/lib/whatsapp/template-body'
 import { supabaseAdmin } from './admin-client'
+import { loadConversationChannel } from '@/lib/whatsapp/channels'
 
 // ------------------------------------------------------------
 // Automation-side Meta sender.
@@ -140,11 +141,12 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   }
   const sanitized = sendTarget.target
 
-  const { data: config, error: configErr } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', input.accountId)
-    .single()
+  // Canal da conversa (multinúmero); sem ela, o padrão.
+  const { data: config, error: configErr } = await loadConversationChannel(
+    db,
+    input.accountId,
+    input.conversationId,
+  )
   if (configErr || !config) {
     throw new Error('WhatsApp not configured for this account')
   }

@@ -12,6 +12,17 @@ describe('uazapi-api', () => {
   it('uazapiInstanceName gera nome prefixado com a conta', async () => {
     const { uazapiInstanceName } = await import('./uazapi-api')
     expect(uazapiInstanceName('acc123')).toBe('wacrm_acc123')
+    expect(uazapiInstanceName('acc123', 'ch9')).toBe('wacrm_acc123_ch9')
+  })
+
+  it('parseUazapiInstanceName lê conta e canal', async () => {
+    const { parseUazapiInstanceName } = await import('./uazapi-api')
+    const acc = '11111111-2222-3333-4444-555555555555'
+    const ch = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+    expect(parseUazapiInstanceName(`wacrm_${acc}`)).toEqual({ accountId: acc, channelId: null })
+    expect(parseUazapiInstanceName(`wacrm_${acc}_${ch}`)).toEqual({ accountId: acc, channelId: ch })
+    expect(parseUazapiInstanceName('outra')).toBeNull()
+    expect(parseUazapiInstanceName(undefined)).toBeNull()
   })
 
   it('uazapiEnabled exige as TRÊS envs (URL, admin token e webhook secret)', async () => {

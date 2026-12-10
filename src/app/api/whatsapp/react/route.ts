@@ -10,6 +10,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { loadChannelConfig } from '@/lib/whatsapp/channels';
 
 /**
  * POST /api/whatsapp/react
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
 
     const { data: conversation, error: convError } = await supabase
       .from('conversations')
-      .select('id, account_id, contact:contacts(phone, wa_user_id)')
+      .select('id, account_id, channel_id, contact:contacts(phone, wa_user_id)')
       .eq('id', targetMessage.conversation_id)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -93,12 +94,13 @@ export async function POST(request: Request) {
       );
     }
 
-    // WhatsApp config + access token. Account-scoped post-multi-user.
-    const { data: config, error: configError } = await supabase
-      .from('whatsapp_config')
-      .select('phone_number_id, access_token, provider, provider_session')
-      .eq('account_id', accountId)
-      .single();
+    // Canal da conversa (multinúmero); sem canal, o padrão.
+    const { data: config, error: configError } = await loadChannelConfig(
+      supabase,
+      accountId,
+      (conversation as { channel_id?: string | null }).channel_id ?? null,
+      'phone_number_id, access_token, provider, provider_session',
+    );
 
     if (configError || !config) {
       return NextResponse.json(

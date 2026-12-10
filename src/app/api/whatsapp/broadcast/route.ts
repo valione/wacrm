@@ -15,6 +15,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit'
+import { loadChannelConfig } from '@/lib/whatsapp/channels'
 
 interface BroadcastResult {
   phone: string
@@ -120,11 +121,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const { data: config, error: configError } = await supabase
-      .from('whatsapp_config')
-      .select('*')
-      .eq('account_id', accountId)
-      .single()
+    const { data: config, error: configError } = await loadChannelConfig(supabase, accountId)
 
     if (configError || !config) {
       return NextResponse.json(

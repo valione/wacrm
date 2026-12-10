@@ -221,6 +221,8 @@ export function WhatsAppConfig() {
         .from('whatsapp_config')
         .select('*')
         .eq('account_id', acctId)
+        // Canal padrão — a lista de vários canais vem na parte 3.
+        .eq('is_default', true)
         .maybeSingle();
 
       if (error) {

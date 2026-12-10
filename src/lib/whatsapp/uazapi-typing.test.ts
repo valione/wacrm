@@ -14,6 +14,8 @@ function fakeDb(rows: { config: unknown; contact: unknown }) {
         eq: () => chain,
         maybeSingle: () =>
           Promise.resolve({ data: table === 'whatsapp_config' ? rows.config : rows.contact, error: null }),
+        // O canal vem por loadChannelConfig (.single()), padrão da conta.
+        single: () => Promise.resolve({ data: table === 'whatsapp_config' ? rows.config : null, error: null }),
       }
       return chain
     },

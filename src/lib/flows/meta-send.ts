@@ -13,6 +13,7 @@ import {
 } from '@/lib/whatsapp/phone-utils'
 import { resolveProvider, CAPABILITIES } from '@/lib/whatsapp/providers/resolve'
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity'
+import { loadConversationChannel } from '@/lib/whatsapp/channels'
 import { supabaseAdmin } from './admin-client'
 
 // ------------------------------------------------------------
@@ -39,12 +40,15 @@ import { supabaseAdmin } from './admin-client'
 export async function loadAccountMetaCredentials(
   db: ReturnType<typeof supabaseAdmin>,
   accountId: string,
+  // Canal da conversa (multinúmero); sem ela, o canal padrão.
+  conversationId?: string | null,
 ): Promise<{ phoneNumberId: string; accessToken: string }> {
-  const { data: config, error: configErr } = await db
-    .from('whatsapp_config')
-    .select('phone_number_id, access_token')
-    .eq('account_id', accountId)
-    .single()
+  const { data: config, error: configErr } = await loadConversationChannel(
+    db,
+    accountId,
+    conversationId,
+    'phone_number_id, access_token',
+  )
   if (configErr || !config) {
     throw new Error('WhatsApp not configured for this account')
   }
@@ -112,11 +116,7 @@ export async function engineSendText(
   // Full config row (not loadAccountMetaCredentials) because the send
   // goes through the provider abstraction: WAHA/Uazapi need
   // `provider` + `provider_session`, and WAHA has no token to decrypt.
-  const { data: config, error: configErr } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', args.accountId)
-    .single()
+  const { data: config, error: configErr } = await loadConversationChannel(db, args.accountId, args.conversationId)
   if (configErr || !config) {
     throw new Error('WhatsApp not configured for this account')
   }
@@ -228,11 +228,7 @@ export async function engineSendMedia(
 
   // Full config row — see engineSendText: the provider abstraction
   // needs more than the Meta credentials pair.
-  const { data: config, error: configErr } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', args.accountId)
-    .single()
+  const { data: config, error: configErr } = await loadConversationChannel(db, args.accountId, args.conversationId)
   if (configErr || !config) {
     throw new Error('WhatsApp not configured for this account')
   }
@@ -387,11 +383,7 @@ async function sendInteractiveViaMeta(
   // Full config row rather than loadAccountMetaCredentials: the
   // capability gate below needs `provider`, which that helper doesn't
   // select.
-  const { data: config, error: configErr } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', input.accountId)
-    .single()
+  const { data: config, error: configErr } = await loadConversationChannel(db, input.accountId, input.conversationId)
   if (configErr || !config) {
     throw new Error('WhatsApp not configured for this account')
   }

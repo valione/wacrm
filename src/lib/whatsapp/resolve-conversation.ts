@@ -24,6 +24,7 @@ import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
+import { loadChannelConfigMaybe } from '@/lib/whatsapp/channels';
 
 export interface ResolvedConversation {
   conversationId: string;
@@ -55,11 +56,8 @@ export async function resolveConversationByPhone(
 
   // Fail fast (and create nothing) when the account has no WhatsApp
   // connected — the same error the send would raise anyway.
-  const { data: config } = await db
-    .from('whatsapp_config')
-    .select('id')
-    .eq('account_id', accountId)
-    .maybeSingle();
+  // Multinúmero: a API v1 envia pelo canal padrão da conta.
+  const { data: config } = await loadChannelConfigMaybe(db, accountId, null, 'id');
   if (!config) {
     throw new SendMessageError(
       'whatsapp_not_configured',
@@ -146,7 +144,8 @@ export async function resolveConversationByPhone(
     db,
     accountId,
     contactId,
-    ownerUserId
+    ownerUserId,
+    (config as { id?: string }).id ?? null
   );
 
   return { conversationId, contactId, contactCreated };
@@ -162,15 +161,20 @@ async function findOrCreateConversationRow(
   db: SupabaseClient,
   accountId: string,
   contactId: string,
-  ownerUserId: string
+  ownerUserId: string,
+  channelId: string | null = null
 ): Promise<string> {
-  const { data: existing, error: findErr } = await db
-    .from('conversations')
-    .select('id')
-    .eq('account_id', accountId)
-    .eq('contact_id', contactId)
-    .order('created_at', { ascending: true })
-    .limit(1);
+  // Conversa por (contato, canal); a legada sem canal é reaproveitada.
+  const lookup = () => {
+    let q = db
+      .from('conversations')
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactId);
+    if (channelId) q = q.or(`channel_id.eq.${channelId},channel_id.is.null`);
+    return q.order('created_at', { ascending: true }).limit(1);
+  };
+  const { data: existing, error: findErr } = await lookup();
 
   if (findErr) {
     console.error('[resolve-conversation] conversation lookup error:', findErr);
@@ -187,19 +191,14 @@ async function findOrCreateConversationRow(
       account_id: accountId,
       user_id: ownerUserId,
       contact_id: contactId,
+      ...(channelId ? { channel_id: channelId } : {}),
     })
     .select('id')
     .single();
 
   if (convErr || !newConv) {
     if (isUniqueViolation(convErr)) {
-      const { data: raced } = await db
-        .from('conversations')
-        .select('id')
-        .eq('account_id', accountId)
-        .eq('contact_id', contactId)
-        .order('created_at', { ascending: true })
-        .limit(1);
+      const { data: raced } = await lookup();
       if (raced && raced.length > 0) {
         return raced[0].id;
       }

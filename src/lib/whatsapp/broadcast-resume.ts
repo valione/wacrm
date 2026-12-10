@@ -22,6 +22,7 @@ import { BroadcastError, type BroadcastPlan } from '@/lib/whatsapp/broadcast-cor
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
+import { loadChannelConfig } from '@/lib/whatsapp/channels';
 
 /** Which recipients a resume pass picks up. */
 export type ResumeScope = 'pending' | 'failed' | 'all';
@@ -158,11 +159,7 @@ export async function planBroadcastResume(
   // Config is loaded here — before any recipient work below — because the
   // guard right after it needs `provider`, and doing it in one place also
   // saves the second round trip the old code made further down.
-  const { data: config, error: configError } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', accountId)
-    .single();
+  const { data: config, error: configError } = await loadChannelConfig(db, accountId);
 
   // Guard (issue found in the final upstream-merge review): this whole
   // module assumes a plain Meta template broadcast. A cron-path broadcast
