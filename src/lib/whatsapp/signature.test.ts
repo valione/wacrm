@@ -30,7 +30,7 @@ describe('firstName', () => {
 
 describe('applySignature', () => {
   it('prefixes a bold name line', () => {
-    expect(applySignature('Bom dia!', 'Marcos')).toBe('*Marcos*\nBom dia!')
+    expect(applySignature('Bom dia!', 'Marcos')).toBe('*Marcos:*\nBom dia!')
   })
 
   it('is idempotent — never stacks the same signature twice', () => {
@@ -41,8 +41,8 @@ describe('applySignature', () => {
   it('still signs when a DIFFERENT agent replies to a signed body', () => {
     // Not a real send path, but proves the idempotence check is
     // keyed on the actual name rather than "starts with an asterisk".
-    expect(applySignature('*Marcos*\nBom dia!', 'Ana')).toBe(
-      '*Ana*\n*Marcos*\nBom dia!',
+    expect(applySignature('*Marcos:*\nBom dia!', 'Ana')).toBe(
+      '*Ana:*\n*Marcos:*\nBom dia!',
     )
   })
 })
@@ -69,6 +69,12 @@ describe('resolveSignatureName', () => {
     expect(resolveSignatureName('An_a~`', null)).toBe('Ana')
   })
 
+  it('drops a colon typed by the agent, so it is never doubled', () => {
+    expect(resolveSignatureName('Ana:', null)).toBe('Ana')
+    expect(applySignature('Oi', resolveSignatureName('Ana :', null)!)).toBe('*Ana:*\nOi')
+    expect(resolveSignatureName(':', 'Marcos Silva')).toBe('Marcos')
+  })
+
   it('collapses line breaks so the signature stays on one line', () => {
     expect(resolveSignatureName('Ana\nSuporte', null)).toBe('Ana Suporte')
   })
@@ -90,13 +96,13 @@ describe('signOutboundText', () => {
   it('signs plain text', () => {
     expect(
       signOutboundText({ ...on, text: 'Bom dia!', messageType: 'text' }),
-    ).toBe('*Marcos*\nBom dia!')
+    ).toBe('*Marcos:*\nBom dia!')
   })
 
   it('signs a media caption', () => {
     expect(
       signOutboundText({ ...on, text: 'Segue a proposta', messageType: 'image' }),
-    ).toBe('*Marcos*\nSegue a proposta')
+    ).toBe('*Marcos:*\nSegue a proposta')
   })
 
   it('leaves media without a caption alone', () => {
@@ -136,7 +142,7 @@ describe('signOutboundText', () => {
         messageType: 'text',
         signatureName: 'Ana',
       }),
-    ).toBe('*Ana*\nBom dia!')
+    ).toBe('*Ana:*\nBom dia!')
   })
 
   it('passes through when the profile has no usable name', () => {
