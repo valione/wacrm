@@ -86,7 +86,8 @@ export function normalizeWahaMessage(
   return {
     externalId: payload.id,
     fromPhone: fromChatId(counterpart),
-    contactName: payload._data?.notifyName ?? null,
+    // Em eco fromMe o notifyName é o do nosso próprio número, não o do contato.
+    contactName: payload.fromMe ? null : payload._data?.notifyName ?? null,
     contentType,
     contentText: payload.body || null,
     mediaUrl,

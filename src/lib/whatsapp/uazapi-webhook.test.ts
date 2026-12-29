@@ -202,4 +202,18 @@ describe('uazapi-webhook helpers', () => {
     }, '/api/whatsapp/uazapi/media')
     expect(n!.fromMe).toBe(true)
   })
+
+  it('eco fromMe não usa senderName (é o nome do nosso número, não o do contato)', async () => {
+    const { normalizeUazapiMessage } = await import('./uazapi-webhook')
+    const base = {
+      messageid: 'x',
+      chatid: '5511999999999@s.whatsapp.net',
+      sender: '5511999999999@s.whatsapp.net',
+      senderName: 'Empresa Exemplo',
+      text: 'oi',
+      messageTimestamp: 1767998400000,
+    }
+    expect(normalizeUazapiMessage({ ...base, fromMe: true }, '/m')!.contactName).toBeNull()
+    expect(normalizeUazapiMessage({ ...base, fromMe: false, senderName: 'Maria' }, '/m')!.contactName).toBe('Maria')
+  })
 })

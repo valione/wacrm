@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   validateInteractivePayload,
   interactivePayloadPreviewText,
+  interactiveOptionTitle,
   type InteractiveButtonsPayload,
   type InteractiveListPayload,
 } from './interactive'
@@ -138,5 +139,27 @@ describe('interactivePayloadPreviewText', () => {
   it('falls back when body is blank', () => {
     expect(interactivePayloadPreviewText({ ...validButtons, body: '   ' })).toBe('[buttons]')
     expect(interactivePayloadPreviewText({ ...validList, body: '' })).toBe('[list]')
+  })
+})
+
+describe('interactiveOptionTitle', () => {
+  it('acha o título do botão ou da linha pelo id', () => {
+    expect(
+      interactiveOptionTitle(
+        { kind: 'buttons', body: 'b', buttons: [{ id: 'insc', title: 'Quero me inscrever' }, { id: 'duv', title: 'Tenho dúvidas' }] },
+        'duv',
+      ),
+    ).toBe('Tenho dúvidas')
+    expect(
+      interactiveOptionTitle(
+        { kind: 'list', body: 'b', button_label: 'Ver', sections: [{ rows: [{ id: 'r1', title: 'Manhã' }] }] },
+        'r1',
+      ),
+    ).toBe('Manhã')
+  })
+  it('null quando não acha', () => {
+    expect(interactiveOptionTitle(null, 'x')).toBeNull()
+    expect(interactiveOptionTitle({ kind: 'buttons', body: 'b', buttons: [] }, 'x')).toBeNull()
+    expect(interactiveOptionTitle({ kind: 'buttons', body: 'b', buttons: [{ id: 'a', title: 'A' }] }, null)).toBeNull()
   })
 })
