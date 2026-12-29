@@ -237,3 +237,22 @@ export function interactivePayloadPreviewText(
   if (body) return body
   return payload.kind === 'buttons' ? '[buttons]' : '[list]'
 }
+
+/**
+ * Título visível da opção `id` (botão ou linha de lista) de uma mensagem
+ * interativa que enviamos; null se não encontrar. Usado quando o provedor
+ * (Uazapi) avisa o toque só com o id, sem o texto da opção.
+ */
+export function interactiveOptionTitle(
+  payload: InteractiveMessagePayload | null | undefined,
+  id: string | null | undefined,
+): string | null {
+  if (!payload || !id) return null
+  const options =
+    payload.kind === 'buttons'
+      ? payload.buttons
+      : payload.kind === 'list'
+        ? payload.sections.flatMap((s) => s.rows)
+        : []
+  return options.find((o) => o.id === id)?.title ?? null
+}
