@@ -6,7 +6,7 @@
 // one inbox the customer sees a single faceless voice, so we prefix
 // the agent's first name into the body:
 //
-//     *Marcos*
+//     *Marcos:*
 //     Bom dia! Sobre o painel de LED…
 //
 // The asterisks are WhatsApp's own bold markup, which every client
@@ -78,7 +78,8 @@ function sanitizeName(value: string | null | undefined): string | null {
     .replace(/[*_~`]/g, "") // WhatsApp markup characters
     .replace(/\s+/g, " ") // collapse newlines/tabs into single spaces
     .trim()
-    .slice(0, MAX_SIGNATURE_NAME);
+    .slice(0, MAX_SIGNATURE_NAME)
+    .replace(/[\s:]+$/, ""); // applySignature adds the colon itself
   return cleaned ? cleaned : null;
 }
 
@@ -87,10 +88,10 @@ function sanitizeName(value: string | null | undefined): string | null {
  *
  * Idempotent: a body that already opens with this exact signature
  * is returned unchanged, so a retry (or a caller that signs twice
- * by mistake) can't stack "*Marcos*" lines.
+ * by mistake) can't stack "*Marcos:*" lines.
  */
 export function applySignature(text: string, name: string): string {
-  const prefix = `*${name}*`;
+  const prefix = `*${name}:*`;
   if (text.startsWith(`${prefix}\n`)) return text;
   return `${prefix}\n${text}`;
 }
