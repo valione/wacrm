@@ -38,6 +38,8 @@ const h = vi.hoisted(() => ({
     // is what proves the BSUID branch was skipped, not just that it
     // happened to return nothing.
     contactsSelectCalls: 0,
+    // Mensagens interativas que enviamos nesta conversa.
+    sentInteractive: [] as { interactive_payload: unknown }[],
   },
 }))
 
@@ -111,6 +113,16 @@ vi.mock('@supabase/supabase-js', () => ({
                         maybeSingle: () =>
                           Promise.resolve({ data: null, error: null }),
                       }),
+                      // Título da opção tocada: not().order().limit()
+                      not: () => ({
+                        order: () => ({
+                          limit: () =>
+                            Promise.resolve({
+                              data: h.state.sentInteractive,
+                              error: null,
+                            }),
+                        }),
+                      }),
                     }),
                   },
             // Idempotent insert: upsert(...).select('id')
@@ -171,6 +183,7 @@ beforeEach(() => {
   h.state.upsertCalls = []
   h.state.rpcCalls = []
   h.state.contactsSelectCalls = 0
+  h.state.sentInteractive = []
   mockFindExistingContact.mockResolvedValue({
     id: 'contact-1',
     name: 'Ada',
@@ -232,5 +245,40 @@ describe('persistInboundMessage: QR-provider shape (Uazapi/WAHA, #367/#519)', ()
     // Atomic unread bump RPC called exactly once.
     expect(h.state.rpcCalls).toHaveLength(1)
     expect(h.state.rpcCalls[0].name).toBe('bump_conversation_on_inbound')
+  })
+  it('toque em botão sem texto: grava o título da opção que enviamos', async () => {
+    h.state.sentInteractive = [
+      {
+        interactive_payload: {
+          kind: 'buttons',
+          body: 'Como posso te ajudar agora?',
+          buttons: [
+            { id: 'inscrever', title: 'Quero me inscrever' },
+            { id: 'duvidas', title: 'Tenho dúvidas' },
+          ],
+        },
+      },
+    ]
+    await persistInboundMessage(
+      uazapiMessage({ contentType: 'interactive', contentText: null, interactiveReplyId: 'duvidas' }),
+      'acc-1',
+      'user-1',
+      0
+    )
+    expect(h.state.upsertCalls[0].row).toMatchObject({
+      content_type: 'interactive',
+      content_text: 'Tenho dúvidas',
+      interactive_reply_id: 'duvidas',
+    })
+  })
+
+  it('toque sem mensagem original: grava o id, nunca fica vazio', async () => {
+    await persistInboundMessage(
+      uazapiMessage({ contentType: 'interactive', contentText: null, interactiveReplyId: 'duvidas' }),
+      'acc-1',
+      'user-1',
+      0
+    )
+    expect(h.state.upsertCalls[0].row).toMatchObject({ content_text: 'duvidas' })
   })
 })

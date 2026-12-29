@@ -12,6 +12,7 @@
  * content-type mapping — and hand this module a `NormalizedInboundMessage`.
  */
 import { createClient } from '@supabase/supabase-js'
+import { interactiveOptionTitle, type InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
@@ -599,6 +600,36 @@ export async function findOrCreateConversation(
  * NOT NULL user_id FK (contacts, conversations). Always the admin who
  * saved the provider config; the choice is arbitrary post-017 but stable.
  */
+async function lookupInteractiveOptionTitle(
+  conversationId: string,
+  parentMessageId: string | null,
+  optionId: string,
+): Promise<string | null> {
+  const base = () =>
+    supabaseAdmin()
+      .from('messages')
+      .select('interactive_payload')
+      .eq('conversation_id', conversationId)
+      .not('interactive_payload', 'is', null)
+  // A mensagem citada primeiro; senão, as interativas mais recentes.
+  const attempts = [
+    ...(parentMessageId ? [() => base().eq('id', parentMessageId)] : []),
+    () => base().order('created_at', { ascending: false }).limit(5),
+  ]
+  for (const run of attempts) {
+    const { data, error } = await run()
+    if (error) {
+      console.error('[inbound] busca do título da opção falhou:', error)
+      return null
+    }
+    for (const row of (data ?? []) as { interactive_payload: InteractiveMessagePayload | null }[]) {
+      const title = interactiveOptionTitle(row.interactive_payload, optionId)
+      if (title) return title
+    }
+  }
+  return null
+}
+
 export async function persistInboundMessage(
   normalized: NormalizedInboundMessage,
   accountId: string,
@@ -633,7 +664,8 @@ export async function persistInboundMessage(
   // parseMessageContent; WAHA: its own normalizer). `contentType` is
   // already one of the values allowed by the messages.content_type
   // CHECK constraint.
-  const { contentText, mediaUrl, contentType, interactiveReplyId } = normalized
+  const { mediaUrl, contentType, interactiveReplyId } = normalized
+  let contentText = normalized.contentText
 
   // Find or create contact
   const contactOutcome = await findOrCreateContact(
@@ -753,6 +785,16 @@ export async function persistInboundMessage(
         normalized.replyToExternalId
       )
     }
+  }
+
+  // Toque em botão/lista sem o texto da opção (a Uazapi manda só o id):
+  // busca o título na mensagem interativa que enviamos — a citada ou, sem
+  // citação, a mais recente da conversa — para a conversa mostrar
+  // "Quero me inscrever" em vez de "[Resposta interativa]".
+  if (contentType === 'interactive' && !contentText && interactiveReplyId) {
+    contentText =
+      (await lookupInteractiveOptionTitle(conversation.id, replyToInternalId, interactiveReplyId)) ??
+      interactiveReplyId
   }
 
   // Determine whether this is the contact's very first inbound message

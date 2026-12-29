@@ -377,7 +377,7 @@ export function ProfileForm() {
                 {signatureName ? (
                   <div className="rounded-md bg-background px-3 py-2 text-sm">
                     <span className="font-bold text-foreground">
-                      {signatureName}
+                      {signatureName}:
                     </span>
                     <br />
                     <span className="text-muted-foreground">
