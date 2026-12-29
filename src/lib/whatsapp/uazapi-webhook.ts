@@ -127,7 +127,9 @@ export function normalizeUazapiMessage(
   return {
     externalId: data.messageid,
     fromPhone: fromChatId(data.chatid),
-    contactName: data.senderName || null,
+    // Em eco fromMe (mensagem enviada pelo próprio celular), senderName é o
+    // nome do NOSSO número (ex.: "Empresa Exemplo") — nunca o do contato.
+    contactName: data.fromMe ? null : data.senderName || null,
     contentType,
     contentText,
     mediaUrl,
